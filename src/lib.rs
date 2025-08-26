@@ -10,3 +10,9 @@
 #![warn(redundant_imports)]
 #![warn(unnameable_types)]
 #![warn(unused_crate_dependencies)]
+
+pub mod lock;
+
+mod error;
+
+pub use error::{WouldBlock, TimedOut, WaitfreeResult, TimeoutResult};

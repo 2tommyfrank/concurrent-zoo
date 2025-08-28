@@ -2,6 +2,7 @@
 //! Algorithms adapted from *The Art of Multiprocessor Programming*, 2nd edition.
 
 #![feature(strict_provenance_lints)]
+#![feature(generic_atomic)]
 
 #![deny(fuzzy_provenance_casts)]
 #![deny(lossy_provenance_casts)]
@@ -14,5 +15,6 @@
 pub mod lock;
 
 mod error;
+mod timing;
 
 pub use error::{WouldBlock, TimedOut, WaitfreeResult, TimeoutResult};

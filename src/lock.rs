@@ -1,6 +1,10 @@
 //! A unified interface for mutual exclusion implemented via thread blocking, test-and-set locks, and queue algorithms.
 
-use std::time::Duration;
+mod tas;
+
+pub use tas::Tas;
+
+use std::time::{Duration, Instant};
 
 use super::{TimeoutResult, WaitfreeResult};
 
@@ -43,14 +47,23 @@ pub unsafe trait TryLock: Lock {
 //
 // # Safety
 //
-// When [`timeout_acquire`] returns `Ok`, it should follow the same rules as [`Lock::acquire`]. There should be an
-// upper bound on the excess runtime of [`timeout_acquire`] beyond the specified timeout duration (assuming a fair
-// scheduler). On the other hand, a call to [`timeout_acquire`] should not return `Err` in less than the timeout
-// duration.
+// When [`timeout_acquire`] or [`duration_acquire`] return `Ok`, they should follow the same rules as
+// [`Lock::acquire`]. There should be an upper bound on the excess runtime of [`timeout_acquire`] beyond the specified
+// timeout instant, and of [`duration_acquire`] beyond the specified timeout duration (assuming a fair scheduler). On
+// the other hand, calls to [`timeout_acquire`] and [`duration_acquire`] should not return `Err` before the timeout
+// instant/duration.
 //
 // [`timeout_acquire`]: TimeoutLock::timeout_acquire
+// [`duration_acquire`]: TimeoutLock::duration_acquire
 pub unsafe trait TimeoutLock: TryLock {
-    #[doc(hidden)] fn timeout_acquire(&self, timeout: Duration) -> TimeoutResult<Self::Guard>;
+    #[doc(hidden)] fn timeout_acquire(&self, timeout: Instant) -> TimeoutResult<Self::Guard>;
+    // SAFETY: Since the calculation of `Instant::now() + timeout` completes in finite time, and since
+    // `timeout_acquire` overruns the computed timeout by a finite amount, the specified timeout duration will be
+    // exceeded by the sum of those amounts.
+    #[doc(hidden)] fn duration_acquire(&self, timeout: Duration) -> TimeoutResult<Self::Guard> {
+        self.timeout_acquire(Instant::now() + timeout)
+    }
 }
 
 trait Sealed { }
+impl Sealed for Tas { }

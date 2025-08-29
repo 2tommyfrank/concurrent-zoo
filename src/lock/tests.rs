@@ -10,21 +10,25 @@ const BUFFER: Duration = Duration::from_millis(10);
 #[test]
 fn test_lock() {
     contention(&Tas::default(), 2, 4, BUFFER);
+    contention(&Ttas::default(), 2, 4, BUFFER);
 }
 
 #[test]
 fn test_try_lock() {
     try_lock_demo(&Tas::default());
+    try_lock_demo(&Ttas::default());
 }
 
 #[test]
 fn test_timeout_lock() {
     timeout_lock_demo(&Tas::default());
+    timeout_lock_demo(&Ttas::default());
 }
 
 #[test] #[ignore = "benchmark"]
 fn benchmark_contention() {
     println!("Tas thread scaling (µs): {:?}", thread_scaling_micros(&Tas::default(), 100, 10000));
+    println!("Ttas thread scaling (µs): {:?}", thread_scaling_micros(&Ttas::default(), 100, 10000));
 }
 
 /// Measures how the runtime of `contention` depends on the number of threads while keeping the total repeats constant

@@ -1,9 +1,11 @@
 //! A unified interface for mutual exclusion implemented via thread blocking, test-and-set locks, and queue algorithms.
 
 mod tas;
+mod ttas;
 mod tests;
 
 pub use tas::Tas;
+pub use ttas::Ttas;
 
 use std::time::{Duration, Instant};
 
@@ -68,3 +70,4 @@ pub unsafe trait TimeoutLock: TryLock {
 
 trait Sealed { }
 impl Sealed for Tas { }
+impl Sealed for Ttas { }

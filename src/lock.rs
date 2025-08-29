@@ -1,6 +1,7 @@
 //! A unified interface for mutual exclusion implemented via thread blocking, test-and-set locks, and queue algorithms.
 
 mod tas;
+mod tests;
 
 pub use tas::Tas;
 

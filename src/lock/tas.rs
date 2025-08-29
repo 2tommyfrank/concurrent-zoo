@@ -38,7 +38,7 @@ unsafe impl Lock for Tas {
 // SAFETY:
 // 1. If `try_acquire` returns `Ok`, then it must have atomically observed `self.locked == false` and set `self.locked
 //    == true`. This is done with an `Acquire` ordering.
-// 2. Both methods use only a single atomic load/swap, so they are wait-free and never panic.
+// 2. Both methods use only a single atomic load/swap, so they are wait-free.
 unsafe impl TryLock for Tas {
     fn is_locked(&self) -> bool { self.locked.load(Ordering::Relaxed) }
     fn try_acquire(&self) -> WaitfreeResult<Self::Guard> {
@@ -49,11 +49,11 @@ unsafe impl TryLock for Tas {
 // SAFETY:
 // 1. If `timeout_acquire` returns `Ok`, then it must have atomically observed `self.locked == false` and set
 //    `self.locked == true`. This is done with an `Acquire` ordering.
-// 2. Once the given timeout duration has elapsed since the start of the function call, at most one operation,
-//    `Atomic::swap`, will happen until either the function returns or `check_timeout` is called. Both `Atomic::swap`
-//    and `check_timeout` are wait-free, and the sum of these runtimes bound the excess runtime of `timeout_acquire`.
-// 3. If `timeout_acquire` returns `Err`, then `check_timeout` must have returned `Err`, which means at least the given
-//    duration has elapsed since the function was called.
+// 2. Once the given timeout instant has been reached, at most one operation, `Atomic::swap`, will happen until either
+//    the function returns `Ok` or `check_timeout` is called. Both `Atomic::swap` and `check_timeout` are wait-free,
+//    and the sum of these runtimes bound the excess runtime of `timeout_acquire`.
+// 3. If `timeout_acquire` returns `Err`, then `check_timeout` must have returned `Err`, which means the timeout has
+//    been reached.
 unsafe impl TimeoutLock for Tas {
     fn timeout_acquire(&self, timeout: Instant) -> TimeoutResult<Self::Guard> {
         while self.locked.swap(true, Ordering::Acquire) {

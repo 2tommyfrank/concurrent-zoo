@@ -2,10 +2,12 @@
 
 mod tas;
 mod ttas;
+mod ebo;
 mod tests;
 
 pub use tas::Tas;
 pub use ttas::Ttas;
+pub use ebo::Ebo;
 
 use std::time::{Duration, Instant};
 
@@ -71,3 +73,4 @@ pub unsafe trait TimeoutLock: TryLock {
 trait Sealed { }
 impl Sealed for Tas { }
 impl Sealed for Ttas { }
+impl<const INIT: u64, const MAX: u64> Sealed for Ebo<INIT, MAX> { }

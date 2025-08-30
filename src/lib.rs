@@ -1,8 +1,9 @@
 //! A collection of synchronization primitives and synchronized data structures that make use of atomic operations.
 //! Algorithms adapted from *The Art of Multiprocessor Programming*, 2nd edition.
 
-#![feature(strict_provenance_lints)]
 #![feature(generic_atomic)]
+#![feature(random)]
+#![feature(strict_provenance_lints)]
 
 #![deny(fuzzy_provenance_casts)]
 #![deny(lossy_provenance_casts)]
@@ -18,3 +19,5 @@ mod error;
 mod timing;
 
 pub use error::{WouldBlock, TimedOut, WaitfreeResult, TimeoutResult};
+
+#[doc(hidden)] pub use timing::duration_as_nanos; // used by `Ebo!`

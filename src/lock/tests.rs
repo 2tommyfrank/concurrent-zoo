@@ -1,82 +1,130 @@
 #![cfg(test)]
 
-use std::{hint, iter, panic, thread};
 use std::sync::atomic::{Atomic, Ordering};
+use std::hint;
+use std::iter;
+use std::panic;
+use std::thread;
+
+use crate::Ebo;
+use crate::timing::{self, BUFFER};
 
 use super::*;
 
-const BUFFER: Duration = Duration::from_millis(10);
+type EboDefault = Ebo![Duration::from_micros(1), Duration::from_micros(100)];
 
 #[test]
 fn test_lock() {
-    contention(&Tas::default(), 2, 4, BUFFER);
-    contention(&Ttas::default(), 2, 4, BUFFER);
+    contention(&Tas::default(), 2, 4, true);
+    contention(&Ttas::default(), 2, 4, true);
+    contention(&EboDefault::default(), 2, 4, true);
 }
 
 #[test]
 fn test_try_lock() {
     try_lock_demo(&Tas::default());
     try_lock_demo(&Ttas::default());
+    try_lock_demo(&EboDefault::default());
 }
 
 #[test]
 fn test_timeout_lock() {
     timeout_lock_demo(&Tas::default());
     timeout_lock_demo(&Ttas::default());
+    timeout_lock_demo(&EboDefault::default());
 }
 
 #[test] #[ignore = "benchmark"]
-fn benchmark_contention() {
-    println!("Tas thread scaling (µs): {:?}", thread_scaling_micros(&Tas::default(), 100, 10000));
-    println!("Ttas thread scaling (µs): {:?}", thread_scaling_micros(&Ttas::default(), 100, 10000));
+fn bench_contention() {
+    println!("Tas thread scaling (µs): {:?}", thread_scaling_micros(&Tas::default(), 100, 100000));
+    println!("Ttas thread scaling (µs): {:?}", thread_scaling_micros(&Ttas::default(), 100, 100000));
+    println!("Ebo thread scaling (µs): {:?}", thread_scaling_micros(&EboDefault::default(), 100, 100000));
+}
+
+#[test] #[ignore = "benchmark"]
+fn bench_ebo() {
+    macro_rules! bench_ebo {
+        ($init:expr, $max:expr, $iters:expr) => {
+            let durations = (0..$iters).map(|_| {
+                contention(&<Ebo![$init, $max]>::default(), 100, 100000, false)
+            });
+            println!("Ebo![{:?}, {:?}]: {:?}", $init, $max, durations.sum::<Duration>() / $iters)
+        };
+    }
+    bench_ebo!(Duration::from_nanos(10), Duration::from_nanos(10), 10);
+    bench_ebo!(Duration::from_nanos(10), Duration::from_nanos(100), 10);
+    bench_ebo!(Duration::from_nanos(10), Duration::from_nanos(1000), 10);
+    bench_ebo!(Duration::from_nanos(100), Duration::from_nanos(100), 10);
+    bench_ebo!(Duration::from_nanos(100), Duration::from_nanos(1000), 10);
+    bench_ebo!(Duration::from_nanos(100), Duration::from_nanos(10000), 10);
+    bench_ebo!(Duration::from_nanos(1000), Duration::from_nanos(1000), 10);
+    bench_ebo!(Duration::from_nanos(1000), Duration::from_nanos(10000), 10);
+    bench_ebo!(Duration::from_nanos(1000), Duration::from_nanos(100000), 10);
+    bench_ebo!(Duration::from_nanos(10000), Duration::from_nanos(10000), 10);
+    bench_ebo!(Duration::from_nanos(10000), Duration::from_nanos(100000), 10);
+    bench_ebo!(Duration::from_nanos(10000), Duration::from_nanos(1000000), 10);
+    bench_ebo!(Duration::from_nanos(100000), Duration::from_nanos(100000), 10);
+    bench_ebo!(Duration::from_nanos(100000), Duration::from_nanos(1000000), 10);
+    bench_ebo!(Duration::from_nanos(100000), Duration::from_nanos(10000000), 10);
 }
 
 /// Measures how the runtime of `contention` depends on the number of threads while keeping the total repeats constant
-/// and with no artificial delay.
+/// and without manually checking mutual exclusion.
 fn thread_scaling_micros(lock: &impl Lock, max_threads: usize, repeats: u32) -> Vec<u128> {
-    (1..=max_threads).map(|num_threads| contention(lock, num_threads, repeats, Duration::ZERO).as_micros()).collect()
+    (1..=max_threads).map(|num_threads| contention(lock, num_threads, repeats, false).as_micros()).collect()
 }
 
-/// Has a given number of threads repeatedly acquire and release a shared lock, with a total number of times given by
-/// `repeats`. This function tests mutual exclusion against a manually-tracked boolean array indicating whether each
-/// thread holds the lock. It returns the longest runtime of any of the worker threads. If the `delay` parameter is
-/// nonzero, each thread sleeps for that duration whenever it acquires the lock.
-fn contention(lock: &impl Lock, num_threads: usize, repeats: u32, delay: Duration) -> Duration {
+/// Has a given number of threads repeatedly acquire and release a shared lock; returns the longest time taken by any
+/// of the threads.
+/// 
+/// Each thread acquires the lock `total_repeats / num_threads` times. If `test_mutual_exclusion` is `true`, then the
+/// threads will also regularly check whether mutual exclusion is being upheld using a boolean array. Setting
+/// `test_mutual_exclusion` to true increases the runtime significantly.
+fn contention(lock: &impl Lock, num_threads: usize, total_repeats: u32, test_mutual_exclusion: bool) -> Duration {
     assert!(num_threads > 0, "cannot run contention test with zero threads");
-    let lock_status = iter::repeat_with(Atomic::<bool>::default).take(num_threads);
+    let repeats = total_repeats / num_threads as u32;
     // track whether each thread holds the lock (at most one entry should be true at any given time)
-    let lock_status: Vec<Atomic<bool>> = Vec::from_iter(lock_status);
-    let mut end_times: Vec<Option<Duration>> = vec![None; num_threads];
+    let lock_status = if test_mutual_exclusion {
+        Some(Vec::from_iter(iter::repeat_with(Atomic::<bool>::default).take(num_threads)))
+    } else { None };
     thread::scope(|scope| {
         let mut join_handles = Vec::with_capacity(num_threads);
         // try to make threads start at the same time
         let start = Instant::now() + BUFFER;
-        for (id, end_time) in end_times.iter_mut().enumerate() {
-            let (lock, lock_status) = (&lock, &lock_status);
-            join_handles.push(scope.spawn(move || {
-                while Instant::now() < start { hint::spin_loop(); }
-                for _ in 0..repeats / num_threads as u32 {
-                    let guard = lock.acquire();
-                    lock_status[id].store(true, Ordering::Relaxed);
-                    for other in 0..num_threads {
-                        if other != id {
-                            assert!(!lock_status[other].load(Ordering::Relaxed), "mutual exclusion not upheld: \
-                                threads {id} and {other} holding the lock simultaneously")
-                        }
-                    }
-                    if delay > Duration::ZERO { thread::sleep(delay); }
-                    lock_status[id].store(false, Ordering::Relaxed);
-                    lock.release(guard);
+        for id in 0..num_threads {
+            let lock_status = &lock_status;
+            join_handles.push(scope.spawn(move || contention_thread(lock, id, repeats, start, lock_status)));
+        }
+        join_handles.into_iter().map(|handle| {
+            match handle.join() {
+                Ok(duration) => duration,
+                Err(e) => panic::resume_unwind(e),
+            }
+        }).max().expect("num_threads should be positive")
+    })
+}
+
+/// Repeatedly locks and unlocks a thread a given number of times; returns the time elapsed since `start`. If
+/// `lock_status` is `Some`, it is used to track mutual exclusion, as described in [`contention`].
+fn contention_thread(
+    lock: &impl Lock, id: usize, repeats: u32, start: Instant, lock_status: &Option<Vec<Atomic<bool>>>
+) -> Duration {
+    while Instant::now() < start { hint::spin_loop(); }
+    for _ in 0..repeats {
+        let guard = lock.acquire();
+        if let Some(status) = lock_status {
+            status[id].store(true, Ordering::Relaxed);
+            for other in 0..status.len() {
+                if other != id && status[other].load(Ordering::Relaxed) {
+                    panic!("mutual exclusion not upheld: threads {id} and {other} holding the lock simultaneously");
                 }
-                *end_time = Some(start.elapsed());
-            }));
+            }
+            timing::spin_until(Instant::now() + BUFFER);
+            status[id].store(false, Ordering::Relaxed);
         }
-        for handle in join_handles {
-            if let Err(e) = handle.join() { panic::resume_unwind(e); }
-        }
-    });
-    // unwrap shouldn't fail because each end time should have been set by a worker thread
-    end_times.into_iter().map(Option::unwrap).max().expect("num_threads should be positive")
+        lock.release(guard);
+    }
+    start.elapsed()
 }
 
 /// Tests [`try_acquire`] and [`is_locked`] behavior with two threads on a shared lock.

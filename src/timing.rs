@@ -1,3 +1,5 @@
+//! Timing operations used by time-sensitive algorithms and tests.
+
 mod tests;
 
 use std::cmp::min;

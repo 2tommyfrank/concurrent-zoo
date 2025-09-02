@@ -1,3 +1,5 @@
+//! Error types used in the signatures of various algorithms.
+
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 

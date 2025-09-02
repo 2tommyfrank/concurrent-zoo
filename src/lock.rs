@@ -5,9 +5,9 @@ mod ttas;
 mod ebo;
 mod tests;
 
-pub use tas::Tas;
-pub use ttas::Ttas;
-pub use ebo::Ebo;
+pub use self::tas::Tas;
+pub use self::ttas::Ttas;
+pub use self::ebo::Ebo;
 
 use std::time::{Duration, Instant};
 

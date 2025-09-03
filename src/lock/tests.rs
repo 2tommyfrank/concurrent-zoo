@@ -1,11 +1,12 @@
 #![cfg(test)]
 
-use std::sync::atomic::{Atomic, Ordering};
+use std::sync::atomic::Ordering;
 use std::hint;
 use std::iter;
 use std::panic;
 use std::thread;
 
+use crate::atomic::Atomic;
 use crate::Ebo;
 use crate::timing::{self, BUFFER};
 

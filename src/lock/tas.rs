@@ -1,7 +1,10 @@
+#![cfg(target_has_atomic = "8")]
+
 use std::hint;
-use std::sync::atomic::{Atomic, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+use crate::atomic::Atomic;
 use crate::error::{TimeoutResult, WaitfreeResult, WouldBlock};
 use crate::timing;
 
@@ -16,7 +19,7 @@ pub struct Tas { locked: Atomic<bool> }
 #[doc(hidden)]
 impl Default for Tas {
     fn default() -> Self {
-        Self { locked: Atomic::<bool>::new(false) }
+        Self { locked: Atomic::new(false) }
     }
 }
 

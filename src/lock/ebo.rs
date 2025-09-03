@@ -1,7 +1,10 @@
+#![cfg(target_has_atomic = "8")]
+
 use std::hint;
-use std::sync::atomic::{Atomic, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use crate::atomic::Atomic;
 use crate::error::{TimeoutResult, WaitfreeResult, WouldBlock};
 use crate::timing::{self, Backoff};
 
@@ -46,7 +49,7 @@ macro_rules! Ebo {
 #[doc(hidden)]
 impl<const INIT: u64, const MAX: u64> Default for Ebo<INIT, MAX> {
     fn default() -> Self {
-        Self { locked: Atomic::<bool>::new(false) }
+        Self { locked: Atomic::new(false) }
     }
 }
 

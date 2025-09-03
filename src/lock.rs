@@ -5,9 +5,9 @@ mod ttas;
 mod ebo;
 mod tests;
 
-pub use self::tas::Tas;
-pub use self::ttas::Ttas;
-pub use self::ebo::Ebo;
+#[cfg(target_has_atomic = "8")] pub use self::tas::Tas;
+#[cfg(target_has_atomic = "8")] pub use self::ttas::Ttas;
+#[cfg(target_has_atomic = "8")] pub use self::ebo::Ebo;
 
 use std::time::{Duration, Instant};
 

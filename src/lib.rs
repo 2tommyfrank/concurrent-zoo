@@ -15,6 +15,7 @@
 #![warn(unused_crate_dependencies)]
 
 pub mod lock;
+pub mod count;
 
 mod atomic;
 mod error;

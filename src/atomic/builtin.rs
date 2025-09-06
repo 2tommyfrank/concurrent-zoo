@@ -9,7 +9,6 @@ pub trait BuiltinAtomic: Send + Sync {
     type Inner: Copy + Debug + Hash;
     fn new(inner: Self::Inner) -> Self;
     fn get_mut(&mut self) -> &mut Self::Inner;
-    fn into_inner(self) -> Self::Inner;
     fn load(&self, order: Ordering) -> Self::Inner;
     fn store(&self, inner: Self::Inner, order: Ordering);
     fn swap(&self, inner: Self::Inner, order: Ordering) -> Self::Inner;
@@ -24,7 +23,6 @@ macro_rules! impl_builtin_atomic {
         type Inner = $inner;
         fn new(inner: $inner) -> $builtin { <$builtin>::new(inner) }
         fn get_mut(&mut self) -> &mut $inner { <$builtin>::get_mut(self) }
-        fn into_inner(self) -> $inner { <$builtin>::into_inner(self) }
         fn load(&self, order: Ordering) -> $inner { <$builtin>::load(self, order) }
         fn store(&self, inner: $inner, order: Ordering) { <$builtin>::store(self, inner, order); }
         fn swap(&self, inner: $inner, order: Ordering) -> $inner { <$builtin>::swap(self, inner, order) }
@@ -40,3 +38,7 @@ macro_rules! impl_builtin_atomic {
 }
 
 #[cfg(target_has_atomic = "8")] impl BuiltinAtomic for AtomicBool { impl_builtin_atomic!(AtomicBool, bool); }
+#[cfg(target_has_atomic = "8")] impl BuiltinAtomic for AtomicU8 { impl_builtin_atomic!(AtomicU8, u8); }
+#[cfg(target_has_atomic = "ptr")] impl<T> BuiltinAtomic for AtomicPtr<T> {
+    impl_builtin_atomic!(AtomicPtr<T>, *mut T);
+}

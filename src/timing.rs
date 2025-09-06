@@ -8,16 +8,15 @@ use std::time::{Duration, Instant};
 
 use super::{TimedOut, TimeoutResult};
 
-/// A length of time during which short non-blocking code is expected to complete.
-/// 
-/// Used in time-sensitive tests.
-#[cfg(test)]
-pub(crate) const BUFFER: Duration = Duration::from_millis(10);
+/// A length of time during which short non-blocking code is expected to complete. Used in time-sensitive tests.
+#[cfg(test)] pub const BUFFER: Duration = Duration::from_millis(10);
 
 /// An exponential backoff manager.
 pub struct Backoff { limit: Duration, max_limit: Duration }
 
-/// Returns `Err` if the given timeout has been reached, and `Ok` if not.
+/// Returns [`Err(TimedOut)`] if the given timeout has been reached, and `Ok` if not.
+/// 
+/// [`Err(TimedOut)`]: `TimedOut`
 pub fn check_timeout(timeout: Instant) -> TimeoutResult<()> {
     if Instant::now() < timeout { Ok(()) }
     else { Err(TimedOut) }
@@ -56,7 +55,11 @@ pub fn spin_until(end: Instant) {
     while Instant::now() < end { std::hint::spin_loop(); }
 }
 
-/// Converts a [`Duration`] to a `u64`, measured in nanoseconds.
+/// Converts a [`Duration`] to a [`u64`], measured in nanoseconds.
+/// 
+/// # Panics
+/// 
+/// Panics if the number of nanoseconds in the given duration does not fit in a `u64`.
 pub const fn duration_as_nanos(duration: Duration) -> u64 {
     let nanos = duration.as_nanos();
     assert!(nanos <= u64::MAX as u128, "duration too long to fit in u64");
@@ -65,6 +68,10 @@ pub const fn duration_as_nanos(duration: Duration) -> u64 {
 
 /// Computes a random nonnegative [`Duration`] bounded by the given limit. Some [`Duration`] values may be returned
 /// slightly more likely than others.
-fn random_duration(limit: Duration) -> Duration {
+/// 
+/// # Panics
+/// 
+/// Panics if `limit == Duration::ZERO`.
+pub fn random_duration(limit: Duration) -> Duration {
     Duration::from_nanos(random::<u64>(..) % duration_as_nanos(limit))
 }

@@ -1,10 +1,9 @@
 #![cfg(target_has_atomic = "8")]
 
 use std::hint;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering::*};
 use std::time::Instant;
 
-use crate::atomic::Atomic;
 use crate::error::{TimeoutResult, WaitfreeResult, WouldBlock};
 use crate::timing;
 
@@ -14,12 +13,12 @@ use super::{Lock, TimeoutLock, TryLock};
 /// 
 /// This algorithm is simple and requires minimal space, but it is very slow when the lock is contended. Even unlocking
 /// can perform poorly due to repeated cache invalidations.
-pub struct Tas { locked: Atomic<bool> }
+pub struct Tas { locked: AtomicBool }
 
 #[doc(hidden)]
 impl Default for Tas {
     fn default() -> Self {
-        Self { locked: Atomic::new(false) }
+        Self { locked: AtomicBool::new(false) }
     }
 }
 
@@ -33,9 +32,9 @@ impl Default for Tas {
 unsafe impl Lock for Tas {
     type Guard = ();
     fn acquire(&self) -> Self::Guard {
-        while self.locked.swap(true, Ordering::Acquire) { hint::spin_loop(); }
+        while self.locked.swap(true, Acquire) { hint::spin_loop(); }
     }
-    fn release(&self, (): Self::Guard) { self.locked.store(false, Ordering::Release); }
+    fn release(&self, (): Self::Guard) { self.locked.store(false, Release); }
 }
 
 // SAFETY:
@@ -43,9 +42,9 @@ unsafe impl Lock for Tas {
 //    == true`. This is done with an `Acquire` ordering.
 // 2. Both methods use only a single atomic load/swap, so they are wait-free.
 unsafe impl TryLock for Tas {
-    fn is_locked(&self) -> bool { self.locked.load(Ordering::Relaxed) }
+    fn is_locked(&self) -> bool { self.locked.load(Relaxed) }
     fn try_acquire(&self) -> WaitfreeResult<Self::Guard> {
-        if self.locked.swap(true, Ordering::Acquire) { Err(WouldBlock) } else { Ok(()) }
+        if self.locked.swap(true, Acquire) { Err(WouldBlock) } else { Ok(()) }
     }
 }
 
@@ -59,7 +58,7 @@ unsafe impl TryLock for Tas {
 //    been reached.
 unsafe impl TimeoutLock for Tas {
     fn timeout_acquire(&self, timeout: Instant) -> TimeoutResult<Self::Guard> {
-        while self.locked.swap(true, Ordering::Acquire) {
+        while self.locked.swap(true, Acquire) {
             timing::check_timeout(timeout)?;
             hint::spin_loop();
         }

@@ -1,12 +1,12 @@
 #![cfg(test)]
 
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
 use std::hint;
 use std::iter;
 use std::panic;
 use std::thread;
 
-use crate::atomic::Atomic;
 use crate::Ebo;
 use crate::timing::{self, BUFFER};
 
@@ -14,40 +14,44 @@ use super::*;
 
 type EboDefault = Ebo![Duration::from_micros(1), Duration::from_micros(100)];
 
-#[test]
-fn test_lock() {
+/// Tests that each locking algorithm upholds mutual exclusion.
+#[test] fn test_lock() {
     contention(&Tas::default(), 2, 4, true);
     contention(&Ttas::default(), 2, 4, true);
     contention(&EboDefault::default(), 2, 4, true);
+    contention(&Arr::<1>::default(), 2, 4, true);
+    contention(&Arr::<2>::default(), 3, 6, true);
 }
 
-#[test]
-fn test_try_lock() {
+/// Tests that [`TryLock`] implementations uphold mutual exclusion and correctly detect when a lock is acquired.
+#[test] fn test_try_lock() {
     try_lock_demo(&Tas::default());
     try_lock_demo(&Ttas::default());
     try_lock_demo(&EboDefault::default());
 }
 
-#[test]
-fn test_timeout_lock() {
+/// Tests that [`TimeoutLock`] implementations uphold mutual exclusion and have correct time-sensitive behavior.
+#[test] fn test_timeout_lock() {
     timeout_lock_demo(&Tas::default());
     timeout_lock_demo(&Ttas::default());
     timeout_lock_demo(&EboDefault::default());
 }
 
-#[test] #[ignore = "benchmark"]
-fn bench_contention() {
-    println!("Tas thread scaling (µs): {:?}", thread_scaling_micros(&Tas::default(), 100, 100000));
-    println!("Ttas thread scaling (µs): {:?}", thread_scaling_micros(&Ttas::default(), 100, 100000));
-    println!("Ebo thread scaling (µs): {:?}", thread_scaling_micros(&EboDefault::default(), 100, 100000));
+/// Benchmarks the performance of each locking algorithm in scenarios with increasing levels of contention.
+#[test] #[ignore = "benchmark"] pub fn bench_contention() {
+    println!("Tas thread scaling (µs): {:?}", thread_scaling_micros(&Tas::default(), 10, 100000));
+    println!("Ttas thread scaling (µs): {:?}", thread_scaling_micros(&Ttas::default(), 10, 100000));
+    println!("Ebo thread scaling (µs): {:?}", thread_scaling_micros(&EboDefault::default(), 10, 100000));
+    println!("Arr thread scaling (µs): {:?}", thread_scaling_micros(&Arr::<10>::default(), 10, 100000));
 }
 
-#[test] #[ignore = "benchmark"]
-fn bench_ebo() {
+/// Benchmarks the performance of the [`Ebo`] locking algorithm in a high-contention scenario with various timing
+/// parameters.
+#[test] #[ignore = "benchmark"] pub fn bench_ebo() {
     macro_rules! bench_ebo {
         ($init:expr, $max:expr, $iters:expr) => {
             let durations = (0..$iters).map(|_| {
-                contention(&<Ebo![$init, $max]>::default(), 100, 100000, false)
+                contention(&<Ebo![$init, $max]>::default(), 10, 100000, false)
             });
             println!("Ebo![{:?}, {:?}]: {:?}", $init, $max, durations.sum::<Duration>() / $iters)
         };
@@ -86,7 +90,7 @@ fn contention(lock: &impl Lock, num_threads: usize, total_repeats: u32, test_mut
     let repeats = total_repeats / num_threads as u32;
     // track whether each thread holds the lock (at most one entry should be true at any given time)
     let lock_status = if test_mutual_exclusion {
-        Some(Vec::from_iter(iter::repeat_with(Atomic::<bool>::default).take(num_threads)))
+        Some(Vec::from_iter(iter::repeat_with(AtomicBool::default).take(num_threads)))
     } else { None };
     thread::scope(|scope| {
         let mut join_handles = Vec::with_capacity(num_threads);
@@ -107,9 +111,8 @@ fn contention(lock: &impl Lock, num_threads: usize, total_repeats: u32, test_mut
 
 /// Repeatedly locks and unlocks a thread a given number of times; returns the time elapsed since `start`. If
 /// `lock_status` is `Some`, it is used to track mutual exclusion, as described in [`contention`].
-fn contention_thread(
-    lock: &impl Lock, id: usize, repeats: u32, start: Instant, lock_status: &Option<Vec<Atomic<bool>>>
-) -> Duration {
+fn contention_thread(lock: &impl Lock, id: usize, repeats: u32, start: Instant, lock_status: &Option<Vec<AtomicBool>>)
+-> Duration {
     while Instant::now() < start { hint::spin_loop(); }
     for _ in 0..repeats {
         let guard = lock.acquire();
@@ -146,7 +149,7 @@ fn try_lock_demo(lock: &impl TryLock) {
     });
 }
 
-/// Tests [`timeout_acquire`] and [`duration_acquire`] behavior with two threads on a shared lock, as well as its
+/// Tests [`timeout_acquire`] and [`duration_acquire`] behavior with two threads on a shared lock, as well as their
 /// interaction with [`is_locked`].
 /// 
 /// [`timeout_acquire`]: TimeoutLock::timeout_acquire

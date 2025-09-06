@@ -3,11 +3,13 @@
 mod tas;
 mod ttas;
 mod ebo;
+mod arr;
 mod tests;
 
 #[cfg(target_has_atomic = "8")] pub use self::tas::Tas;
 #[cfg(target_has_atomic = "8")] pub use self::ttas::Ttas;
 #[cfg(target_has_atomic = "8")] pub use self::ebo::Ebo;
+#[cfg(all(target_has_atomic = "8", target_has_atomic = "ptr"))] pub use self::arr::Arr;
 
 use std::time::{Duration, Instant};
 
@@ -74,3 +76,4 @@ trait Sealed { }
 impl Sealed for Tas { }
 impl Sealed for Ttas { }
 impl<const INIT: u64, const MAX: u64> Sealed for Ebo<INIT, MAX> { }
+impl<const SLOTS: usize> Sealed for Arr<SLOTS> { }

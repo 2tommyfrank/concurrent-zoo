@@ -2,8 +2,8 @@
 
 use super::*;
 
-#[test]
-fn test_check_timeout() {
+/// Tests that [`check_timeout`] has correct time-sensitive behavior.
+#[test] fn test_check_timeout() {
     let result = check_timeout(Instant::now() + BUFFER);
     assert!(result.is_ok(), "check_timeout should return Ok before the timeout is reached");
     let result = check_timeout(Instant::now() - BUFFER);
@@ -12,8 +12,9 @@ fn test_check_timeout() {
     assert!(result.is_err(), "check_timeout should return Err immediately when the timeout is reached");
 }
 
-#[test]
-fn test_backoff() {
+/// Tests that [`Backoff::delay`] and [`Backoff::delay_until`] have correct time-sensitive behavior and that they
+/// change the state of the given [`Backoff`] struct correctly.
+#[test] fn test_backoff() {
     let mut backoff = Backoff::new(BUFFER, 3 * BUFFER);
     let start = Instant::now();
     backoff.delay();

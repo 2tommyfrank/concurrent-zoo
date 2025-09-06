@@ -1,10 +1,9 @@
 #![cfg(target_has_atomic = "8")]
 
 use std::hint;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering::*};
 use std::time::Instant;
 
-use crate::atomic::Atomic;
 use crate::error::{TimeoutResult, WaitfreeResult, WouldBlock};
 use crate::timing;
 
@@ -16,12 +15,12 @@ use super::{Lock, TimeoutLock, TryLock};
 /// [`Tas`], though, it avoids cache invalidations from threads spinning while the lock is held by another thread.
 /// 
 /// [`Tas`]: super::Tas
-pub struct Ttas { locked: Atomic<bool> }
+pub struct Ttas { locked: AtomicBool }
 
 #[doc(hidden)]
 impl Default for Ttas {
     fn default() -> Self {
-        Self { locked: Atomic::new(false) }
+        Self { locked: AtomicBool::new(false) }
     }
 }
 
@@ -36,11 +35,11 @@ unsafe impl Lock for Ttas {
     type Guard = ();
     fn acquire(&self) -> Self::Guard {
         loop {
-            while self.locked.load(Ordering::Relaxed) { hint::spin_loop(); }
-            if !self.locked.swap(true, Ordering::Acquire) { return; }
+            while self.locked.load(Relaxed) { hint::spin_loop(); }
+            if !self.locked.swap(true, Acquire) { return; }
         }
     }
-    fn release(&self, (): Self::Guard) { self.locked.store(false, Ordering::Release); }
+    fn release(&self, (): Self::Guard) { self.locked.store(false, Release); }
 }
 
 // SAFETY:
@@ -48,10 +47,10 @@ unsafe impl Lock for Ttas {
 //    == true`. This is done with an `Acquire` ordering.
 // 2. Both methods use a constant number of wait-free atomic operations, so they are wait-free.
 unsafe impl TryLock for Ttas {
-    fn is_locked(&self) -> bool { self.locked.load(Ordering::Relaxed) }
+    fn is_locked(&self) -> bool { self.locked.load(Relaxed) }
     fn try_acquire(&self) -> WaitfreeResult<Self::Guard> {
-        if self.locked.load(Ordering::Relaxed) { return Err(WouldBlock); }
-        if self.locked.swap(true, Ordering::Acquire) { Err(WouldBlock) } else { Ok(()) }
+        if self.locked.load(Relaxed) { return Err(WouldBlock); }
+        if self.locked.swap(true, Acquire) { Err(WouldBlock) } else { Ok(()) }
     }
 }
 
@@ -66,11 +65,11 @@ unsafe impl TryLock for Ttas {
 unsafe impl TimeoutLock for Ttas {
     fn timeout_acquire(&self, timeout: Instant) -> TimeoutResult<Self::Guard> {
         loop {
-            while self.locked.load(Ordering::Relaxed) {
+            while self.locked.load(Relaxed) {
                 timing::check_timeout(timeout)?;
                 hint::spin_loop();
             }
-            if !self.locked.swap(true, Ordering::Acquire) { return Ok(()); }
+            if !self.locked.swap(true, Acquire) { return Ok(()); }
         }
     }
 }

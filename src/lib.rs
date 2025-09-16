@@ -5,6 +5,7 @@
 #![feature(ptr_as_ref_unchecked)]
 #![feature(random)]
 #![feature(strict_provenance_lints)]
+#![feature(unsafe_cell_access)]
 
 #![deny(fuzzy_provenance_casts)]
 #![deny(lossy_provenance_casts)]

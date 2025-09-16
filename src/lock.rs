@@ -4,12 +4,14 @@ mod tas;
 mod ttas;
 mod ebo;
 mod arr;
+mod mutex;
 mod tests;
 
 #[cfg(target_has_atomic = "8")] pub use self::tas::Tas;
 #[cfg(target_has_atomic = "8")] pub use self::ttas::Ttas;
 #[cfg(target_has_atomic = "8")] pub use self::ebo::Ebo;
 #[cfg(all(target_has_atomic = "8", target_has_atomic = "ptr"))] pub use self::arr::Arr;
+pub use mutex::{Mutex, MutexGuard};
 
 use std::time::{Duration, Instant};
 
@@ -67,8 +69,8 @@ pub unsafe trait TimeoutLock: TryLock {
     // SAFETY: Since the calculation of `Instant::now() + timeout` completes in finite time, and since
     // `timeout_acquire` overruns the computed timeout by a finite amount, the specified timeout duration will be
     // exceeded by the sum of those amounts.
-    #[doc(hidden)] fn duration_acquire(&self, timeout: Duration) -> TimeoutResult<Self::Guard> {
-        self.timeout_acquire(Instant::now() + timeout)
+    #[doc(hidden)] fn duration_acquire(&self, duration: Duration) -> TimeoutResult<Self::Guard> {
+        self.timeout_acquire(Instant::now() + duration)
     }
 }
 

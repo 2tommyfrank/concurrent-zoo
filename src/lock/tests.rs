@@ -28,6 +28,9 @@ type EboDefault = Ebo![Duration::from_micros(1), Duration::from_micros(100)];
     try_lock_demo(&Tas::default());
     try_lock_demo(&Ttas::default());
     try_lock_demo(&EboDefault::default());
+    multi_lock_demo(&Tas::default(), &Tas::default());
+    multi_lock_demo(&Ttas::default(), &Ttas::default());
+    multi_lock_demo(&EboDefault::default(), &EboDefault::default());
 }
 
 /// Tests that [`TimeoutLock`] implementations uphold mutual exclusion and have correct time-sensitive behavior.
@@ -180,4 +183,15 @@ fn timeout_lock_demo(lock: &impl TimeoutLock) {
         lock.release(guard);
         if let Err(e) = handle.join() { panic::resume_unwind(e) };
     });
+}
+
+fn multi_lock_demo(first: &impl TryLock, second: &impl TryLock) {
+    let guard1 = first.acquire();
+    assert!(first.is_locked() && !second.is_locked(), "only the first lock should have been acquired");
+    let guard2 = second.acquire();
+    assert!(first.is_locked() && second.is_locked(), "both locks should have been acquired");
+    first.release(guard1);
+    assert!(!first.is_locked() && second.is_locked(), "only the first lock should have been released");
+    second.release(guard2);
+    assert!(!first.is_locked() && !second.is_locked(), "both locks should have been released");
 }

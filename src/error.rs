@@ -7,14 +7,14 @@ use std::fmt::{self, Display, Formatter};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WouldBlock;
 
-/// Indicates that a time-bound operation, such as `timeout_lock`, exceeded its time limit.
+/// Indicates that a time-bound operation, such as `try_lock_until`, exceeded its time limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TimedOut;
 
 /// The result of a non-blocking operation, such as `try_lock`.
 pub type WaitfreeResult<T> = Result<T, WouldBlock>;
 
-/// The result of a time-bound operation, such as `timeout_lock`.
+/// The result of a time-bound operation, such as `try_lock_until`.
 pub type TimeoutResult<T> = Result<T, TimedOut>;
 
 impl Display for WouldBlock {

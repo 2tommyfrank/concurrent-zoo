@@ -175,7 +175,7 @@ impl<T: ?Sized, L: Lock> Mutex<T, L> {
     /// unsafe { *mutex.data_ptr() = 10 };
     /// assert_eq!(*mutex.lock(), 10);
     /// ```
-    pub fn data_ptr(&self) -> *mut T { self.data.get() }
+    pub const fn data_ptr(&self) -> *mut T { self.data.get() }
 }
 
 impl<T: ?Sized, L: TryLock> Mutex<T, L> {
@@ -297,7 +297,7 @@ impl<'a, T: ?Sized, L: Lock> MutexGuard<'a, T, L> {
     ///
     /// The `inner` guard must have been returned by a call to [`Lock::acquire`] or other similar method on the mutex's
     /// inner lock.
-    unsafe fn new(mutex: &'a Mutex<T, L>, inner: L::Guard) -> Self {
+    const unsafe fn new(mutex: &'a Mutex<T, L>, inner: L::Guard) -> Self {
         // SAFETY: no operation on this mutex can alias `self.data` until `self.lock` is acquired again. Due to the
         // mutual exclusion property of `Lock`, this can only happen once this `MutexGuard`, which bounds the lifetime
         // of the mutable reference, is dropped. The data also remains valid for the lifetime of the guard.

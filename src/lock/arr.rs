@@ -23,8 +23,8 @@ pub struct Arr<const SLOTS: usize> {
 }
 
 /// A type with padding to prevent cache invalidations from adjacent elements. Cache line size is dependent on
-/// architecture; 64 bytes is chosen arbitrarily.
-#[repr(align(64))]
+/// architecture; 32 bytes is chosen because it's the smallest typical size.
+#[repr(align(32))]
 struct Cacheline<T>(pub T);
 
 /// The state of all the threads spinning on a particular slot in the array.

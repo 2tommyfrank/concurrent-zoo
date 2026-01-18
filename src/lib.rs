@@ -1,6 +1,7 @@
 //! A collection of synchronization primitives and synchronized data structures that make use of atomic operations.
 //! Algorithms adapted from *The Art of Multiprocessor Programming*, 2nd edition.
 
+#![feature(box_vec_non_null)]
 #![feature(integer_atomics)]
 #![feature(ptr_as_ref_unchecked)]
 #![feature(random)]
@@ -15,8 +16,10 @@
 #![warn(unnameable_types)]
 #![warn(unused_crate_dependencies)]
 
+pub mod link;
 pub mod lock;
 pub mod count;
+pub mod set;
 
 mod atomic;
 mod error;

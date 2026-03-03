@@ -17,7 +17,10 @@ use super::*;
     assert_eq!(atomic.get(), CopyAtom(false), "value should be false");
     assert_eq!(atomic.load(Relaxed), CopyAtom(false), "value should be false");
     let result = atomic.compare_exchange(2, CopyAtom(true), Relaxed, Relaxed);
-    assert!(result.is_err(), "compare_exchange should fail with invalid primitive");
+    assert!(
+        matches!(result, Err(CompareExchangeError { actual: 0, recovered: _ })),
+        "compare_exchange should fail with invalid primitive",
+    );
     assert_eq!(atomic.get(), CopyAtom(false), "value should be false");
     assert_eq!(atomic.load(Relaxed), CopyAtom(false), "value should be false");
     let result = atomic.compare_exchange(0, CopyAtom(true), Relaxed, Relaxed);
@@ -30,15 +33,15 @@ use super::*;
 #[test] fn test_noncopy_atomic() {
     let detector = AtomicU8::new(0);
     let atomic = Atomic::new(DetectDrop(&detector));
-    assert_eq!(detector.load(Relaxed), 0, "atom should not have been dropped during atomic intialization");
+    assert_eq!(detector.load(Relaxed), 0, "atom dropped during atomic intialization");
     let atom2 = DetectDrop(&detector);
     let primitive1 = Atom::as_primitive(&atom2);
     let atom1 = atomic.swap(atom2, Relaxed);
-    assert_eq!(detector.load(Relaxed), 0, "atom should not have been dropped during swap");
+    assert_eq!(detector.load(Relaxed), 0, "atom dropped during swap");
     drop(atom1);
     match atomic.compare_exchange(primitive1, DetectDrop(&detector), Relaxed, Relaxed) {
         Ok(atom2) => {
-            assert_eq!(detector.load(Relaxed), 1, "atom should not have been dropped during compare_exchange");
+            assert_eq!(detector.load(Relaxed), 1, "atom dropped during compare_exchange");
             drop(atom2);
         },
         Err(_) => panic!("compare_exchange should have succeeded"),
@@ -46,19 +49,20 @@ use super::*;
     match atomic.compare_exchange(ptr::null_mut(), DetectDrop(&detector), Relaxed, Relaxed) {
         Ok(_) => panic!("compare_exchange should have failed"),
         Err(CompareExchangeError { actual: _, recovered: atom3 }) => {
-            assert_eq!(detector.load(Relaxed), 2, "recovered atom should not have been dropped");
+            assert_eq!(detector.load(Relaxed), 2, "recovered atom dropped after compare_exchange");
             drop(atom3);
         },
     }
     let atom4 = atomic.into_inner();
-    assert_eq!(detector.load(Relaxed), 3, "atom should not have been dropped during into_inner");
+    assert_eq!(detector.load(Relaxed), 3, "atom dropped during into_inner");
     drop(atom4);
     let atomic = Atomic::new(DetectDrop(&detector));
     drop(atomic);
-    assert_eq!(detector.load(Relaxed), 5, "atom should have been dropped when atomic was dropped");
+    assert_eq!(detector.load(Relaxed), 5, "atom dropped when atomic was dropped");
 }
 
-/// A boolean whose primitive representation is a u8 (so there are invalid representations for test purposes).
+/// A boolean whose primitive representation is a u8 (so there are invalid representations for test
+/// purposes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CopyAtom(bool);
 

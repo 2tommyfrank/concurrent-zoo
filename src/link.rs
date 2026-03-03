@@ -1,7 +1,7 @@
 //! A unified interface for linked list algorithms which permit concurrent modification, implemented via mutual
 //! exclusion and atomic operations.
 
-use crate::WouldBlock;
+use super::error::{CursorRemoveError, WouldBlock};
 
 /// A concurrent algorithm for managing linked lists of `T`.
 #[expect(private_bounds)]
@@ -24,14 +24,6 @@ pub trait Link<T>: Sealed {
 
     /// Creates a cursor positioned at the front of a list.
     #[doc(hidden)] fn front(list: &Self::LinkedList) -> Self::LinkCursor<'_>;
-}
-
-/// Returned when a [`Cursor`] fails to remove or replace an item from a sequence.
-pub(super) enum CursorRemoveError {
-    /// Indicates that a [`Cursor`] was not positioned in front of an item.
-    EndOfSequence,
-    /// Indicates that a [`Cursor`] could not complete an operation because it was invalid.
-    WouldBlock,
 }
 
 /// A pointer into a sequence which can seek forward, query, insert, and remove items.

@@ -1,10 +1,11 @@
 #![cfg(target_has_atomic = "8")]
 
 use std::hint;
-use std::sync::atomic::{AtomicBool, Ordering::*};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use crate::error::{TimeoutResult, WaitfreeResult, WouldBlock};
+use crate::atomic::Atomic;
+use crate::error::{TimedOut, WouldBlock};
 use crate::timing::{self, Backoff};
 
 use super::{Lock, TimeoutLock, TryLock};
@@ -24,12 +25,12 @@ use super::{Lock, TimeoutLock, TryLock};
 /// [`Ttas`]: super::Ttas
 /// [`Ebo!`]: crate::Ebo
 /// [`lock`]: crate::lock
-pub struct Ebo<const INIT: u64, const MAX: u64> { locked: AtomicBool }
+pub struct Ebo<const INIT: u64, const MAX: u64> { locked: Atomic<bool> }
 
 /// Expands to a concrete instance of the [`Ebo`] locking algorithm.
 /// 
-/// Two parameters `init` and `max` must be provided as [`Duration`] values, indicating the initial and maximal
-/// backoff limits.
+/// Two parameters `init` and `max` must be provided as [`Duration`] values, indicating the initial
+/// and maximal backoff limits.
 /// 
 /// # Examples
 /// 
@@ -52,60 +53,40 @@ macro_rules! Ebo {
 impl<const INIT: u64, const MAX: u64> Default for Ebo<INIT, MAX> {
     fn default() -> Self {
         assert!(MAX >= INIT, "the maximum backoff interval should not be less than the initial backoff interval");
-        Self { locked: AtomicBool::new(false) }
+        Self { locked: Atomic::new(false) }
     }
 }
 
-// SAFETY:
-// 1. Suppose two threads return from `acquire`. Both of them must have atomically observed `self.locked == false` and
-//    set `self.locked == true`. This is only possible if `self.locked` was reset to `false` in between these two
-//    atomic operations, which implies that the first thread called `release`.
-// 2. When a thread returns from `acquire`, it must have called `self.locked.swap` with `Acquire` ordering at least
-//    once. A thread that calls `release` performs a `Release` operation on the same atomic variable.
-// 3. Since `release` consists of a single atomic store, it is wait-free and never panics.
-unsafe impl<const INIT: u64, const MAX: u64> Lock for Ebo<INIT, MAX> {
+impl<const INIT: u64, const MAX: u64> Lock for Ebo<INIT, MAX> {
     type Guard = ();
     fn acquire(&self) -> Self::Guard {
         let mut backoff = Backoff::new(Duration::from_nanos(INIT), Duration::from_nanos(MAX));
         loop {
-            while self.locked.load(Relaxed) { hint::spin_loop(); }
-            if !self.locked.swap(true, Acquire) { return; }
+            while self.locked.load(Ordering::Relaxed) { hint::spin_loop(); }
+            if !self.locked.swap(true, Ordering::Acquire) { return; }
             backoff.delay();
         }
     }
-    fn release(&self, (): Self::Guard) { self.locked.store(false, Release); }
+    fn release(&self, (): Self::Guard) { self.locked.store(false, Ordering::Release); }
 }
 
-// SAFETY:
-// 1. If `try_acquire` returns `Ok`, then it must have atomically observed `self.locked == false` and set `self.locked
-//    == true`. This is done with an `Acquire` ordering.
-// 2. Both methods use a constant number of wait-free atomic operations, so they are wait-free.
-unsafe impl<const INIT: u64, const MAX: u64> TryLock for Ebo<INIT, MAX> {
-    fn is_locked(&self) -> bool { self.locked.load(Relaxed) }
-    fn try_acquire(&self) -> WaitfreeResult<Self::Guard> {
-        if self.locked.load(Relaxed) { return Err(WouldBlock); }
-        if self.locked.swap(true, Acquire) { Err(WouldBlock) } else { Ok(()) }
+impl<const INIT: u64, const MAX: u64> TryLock for Ebo<INIT, MAX> {
+    fn is_locked(&self) -> bool { self.locked.load(Ordering::Relaxed) }
+    fn try_acquire(&self) -> Result<Self::Guard, WouldBlock> {
+        if self.locked.load(Ordering::Relaxed) { return Err(WouldBlock); }
+        if self.locked.swap(true, Ordering::Acquire) { Err(WouldBlock) } else { Ok(()) }
     }
 }
 
-// SAFETY:
-// 1. If `timeout_acquire` returns `Ok`, then it must have atomically observed `self.locked == false` and set
-//    `self.locked == true`. This is done with an `Acquire` ordering.
-// 2. Once the given timeout instant has been reached, at most one operation, either `Atomic::swap` or `Atomic::load`,
-//    will happen until either the function returns `Ok`, `check_timeout` is called, or `delay_until` is called. All
-//    these operations are wait-free except `delay_until`, which itself has a bounded excess runtime past the provided
-//    parameter `timeout`. The sum of these excess runtimes bounds the excess runtime of `timeout_acquire`.
-// 3. If `timeout_acquire` returns `Err`, then either `check_timeout` or `delay_until` must have returned `Err`, which
-//    means the timeout has been reached.
-unsafe impl<const INIT: u64, const MAX: u64> TimeoutLock for Ebo<INIT, MAX> {
-    fn timeout_acquire(&self, timeout: Instant) -> TimeoutResult<Self::Guard> {
+impl<const INIT: u64, const MAX: u64> TimeoutLock for Ebo<INIT, MAX> {
+    fn timeout_acquire(&self, timeout: Instant) -> Result<Self::Guard, TimedOut> {
         let mut backoff = Backoff::new(Duration::from_nanos(INIT), Duration::from_nanos(MAX));
         loop {
-            while self.locked.load(Relaxed) {
+            while self.locked.load(Ordering::Relaxed) {
                 timing::check_timeout(timeout)?;
                 hint::spin_loop();
             }
-            if !self.locked.swap(true, Acquire) { return Ok(()); }
+            if !self.locked.swap(true, Ordering::Acquire) { return Ok(()); }
             backoff.delay_until(timeout)?;
         }
     }

@@ -6,7 +6,7 @@ use std::mem::{self, ManuallyDrop};
 use std::ops::{Deref, DerefMut};
 use std::time::{Duration, Instant};
 
-use crate::{TimeoutResult, WaitfreeResult, WouldBlock};
+use crate::{TimedOut, WouldBlock};
 
 use super::{Lock, TimeoutLock, TryLock};
 
@@ -214,7 +214,7 @@ impl<T: ?Sized, L: TryLock> Mutex<T, L> {
     /// assert!(guard.is_ok());
     /// assert!(mutex.try_lock().is_err());
     /// ```
-    pub fn try_lock(&self) -> WaitfreeResult<MutexGuard<'_, T, L>> {
+    pub fn try_lock(&self) -> Result<MutexGuard<'_, T, L>, WouldBlock> {
         // SAFETY: `MutexGuard::new` is only called if `self.lock` is successfully acquired.
         self.lock.try_acquire().map(|guard| unsafe { MutexGuard::new(self, guard) })
     }
@@ -241,7 +241,7 @@ impl<T: ?Sized, L: TimeoutLock> Mutex<T, L> {
     /// assert!(guard.is_ok());
     /// assert!(mutex.try_lock_until(timeout).is_err());
     /// ```
-    pub fn try_lock_until(&self, timeout: Instant) -> TimeoutResult<MutexGuard<'_, T, L>> {
+    pub fn try_lock_until(&self, timeout: Instant) -> Result<MutexGuard<'_, T, L>, TimedOut> {
         // SAFETY: `MutexGuard::new` is only called if `self.lock` is successfully acquired.
         self.lock.timeout_acquire(timeout).map(|guard| unsafe { MutexGuard::new(self, guard) })
     }
@@ -266,7 +266,7 @@ impl<T: ?Sized, L: TimeoutLock> Mutex<T, L> {
     /// assert!(guard.is_ok());
     /// assert!(mutex.try_lock_for(Duration::from_millis(10)).is_err());
     /// ```
-    pub fn try_lock_for(&self, duration: Duration) -> TimeoutResult<MutexGuard<'_, T, L>> {
+    pub fn try_lock_for(&self, duration: Duration) -> Result<MutexGuard<'_, T, L>, TimedOut> {
         // SAFETY: `MutexGuard::new` is only called if `self.lock` is successfully acquired.
         self.lock.duration_acquire(duration).map(|guard| unsafe { MutexGuard::new(self, guard) })
     }
